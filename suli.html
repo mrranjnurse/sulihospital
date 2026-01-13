@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="ckb" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>سیستەمی بەڕێوەبردنی نەخۆشخانەکان</title>
+    <style>
+        :root {
+            --primary: #00796b; /* Medical Teal */
+            --primary-dark: #004d40;
+            --accent: #ff6f00;
+            --bg: #f4f7f6;
+            --white: #ffffff;
+            --text: #333;
+            --border: #ddd;
+            --danger: #d32f2f;
+            --shadow: 0 4px 6px rgba(0,0,0,0.1);
+            --font: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: var(--font);
+            background-color: var(--bg);
+            color: var(--text);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* --- Utility Classes --- */
+        .hidden { display: none !important; }
+        .flex { display: flex; }
+        .flex-col { flex-direction: column; }
+        .items-center { align-items: center; }
+        .justify-between { justify-content: space-between; }
+        .gap-2 { gap: 10px; }
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 0.9rem;
+            transition: 0.2s;
+        }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--primary-dark); }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-danger:hover { background: #b71c1c; }
+        .btn-secondary { background: #e0e0e0; color: #333; }
+        .btn-icon { padding: 4px 8px; font-size: 0.8rem; }
+
+        /* --- Login Screen --- */
+        #login-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+            display: flex; justify-content: center; align-items: center; z-index: 1000;
+        }
+        .login-card {
+            background: white; padding: 2rem; border-radius: 8px;
+            width: 100%; max-width: 400px; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+        }
+        .login-input {
+            width: 100%; padding: 12px; margin: 10px 0; border: 1px solid var(--border); border-radius: 4px;
+        }
+
+        /* --- Layout --- */
+        header {
+            background: white; padding: 1rem 2rem; border-bottom: 1px solid var(--border);
+            display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .user-badge {
+            background: var(--primary); color: white; padding: 4px 10px; border-radius: 12px; font-size: 0.8rem;
+        }
+        
+        main {
+            flex: 1; padding: 2rem; overflow-y: auto;
+        }
+
+        /* --- Dashboard (Hospital List) --- */
+        .hospital-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.5rem;
+        }
+        .hospital-card {
+            background: white; border-radius: 8px; overflow: hidden;
+            box-shadow: var(--shadow); cursor: pointer; transition: transform 0.2s;
+            border: 1px solid transparent;
+        }
+        .hospital-card:hover { transform: translateY(-5px); border-color: var(--primary); }
+        .card-img {
+            width: 100%; height: 150px; object-fit: cover; background: #eee;
+        }
+        .card-body { padding: 1rem; }
+        .card-title { font-size: 1.2rem; color: var(--primary); margin-bottom: 0.5rem; }
+
+        /* --- Hospital Details View --- */
+        .detail-header {
+            background: white; padding: 2rem; border-radius: 8px; margin-bottom: 2rem;
+            display: flex; gap: 2rem; align-items: flex-start; flex-wrap: wrap;
+        }
+        .detail-img {
+            width: 200px; height: 200px; object-fit: cover; border-radius: 8px; border: 2px solid var(--primary);
+        }
+        .detail-info { flex: 1; }
+        .detail-section {
+            background: white; padding: 1.5rem; border-radius: 8px; margin-bottom: 2rem;
+            border-right: 5px solid var(--primary);
+        }
+        .section-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 1rem; border-bottom: 1px solid #eee; padding-bottom: 0.5rem;
+        }
+
+        /* --- Tree Structure --- */
+        .tree { overflow-x: auto; padding-bottom: 20px; }
+        .tree ul { padding-top: 20px; position: relative; transition: all 0.5s; display: flex; justify-content: center;}
+        .tree li { float: left; text-align: center; list-style-type: none; position: relative; padding: 20px 5px 0 5px; transition: all 0.5s; }
+        /* Connectors */
+        .tree li::before, .tree li::after {
+            content: ''; position: absolute; top: 0; right: 50%; border-top: 1px solid #ccc; width: 50%; height: 20px;
+        }
+        .tree li::after { right: auto; left: 50%; border-left: 1px solid #ccc; }
+        .tree li:only-child::after, .tree li:only-child::before { display: none; }
+        .tree li:only-child { padding-top: 0; }
+        .tree li:first-child::before, .tree li:last-child::after { border: 0 none; }
+        .tree li:last-child::before { border-right: 1px solid #ccc; border-radius: 0 5px 0 0; }
+        .tree li:first-child::after { border-radius: 5px 0 0 0; }
+        .tree ul ul::before { content: ''; position: absolute; top: 0; left: 50%; border-left: 1px solid #ccc; width: 0; height: 20px; }
+        
+        .tree-node {
+            border: 1px solid var(--border); padding: 10px; text-decoration: none; color: #666;
+            display: inline-block; border-radius: 5px; background: #fff; min-width: 120px; position: relative;
+        }
+        .tree-node strong { display: block; color: var(--primary); font-size: 1rem; }
+        .node-actions { margin-top: 5px; display: flex; gap: 5px; justify-content: center; }
+
+        /* --- Duty Schedule --- */
+        .schedule-img-container {
+            width: 100%; max-width: 600px; margin: 0 auto; border: 5px solid #eee;
+            border-radius: 4px; overflow: hidden;
+        }
+        .schedule-img-container img { width: 100%; height: auto; display: block; }
+
+        /* --- Modals --- */
+        .modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5);
+            display: flex; justify-content: center; align-items: center; z-index: 2000;
+        }
+        .modal-content {
+            background: white; padding: 2rem; border-radius: 8px; width: 90%; max-width: 500px;
+        }
+        .form-group { margin-bottom: 1rem; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; }
+        .form-group input, .form-group select { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
+
+        /* --- Toast --- */
+        #toast {
+            visibility: hidden; min-width: 250px; background-color: #333; color: #fff;
+            text-align: center; border-radius: 4px; padding: 16px; position: fixed; z-index: 3000;
+            left: 50%; bottom: 30px; transform: translateX(-50%);
+        }
+        #toast.show { visibility: visible; animation: fadein 0.5s, fadeout 0.5s 2.5s; }
+        @keyframes fadein { from {bottom: 0; opacity: 0;} to {bottom: 30px; opacity: 1;} }
+        @keyframes fadeout { from {bottom: 30px; opacity: 1;} to {bottom: 0; opacity: 0;} }
+
+        @media (max-width: 768px) {
+            .detail-header { flex-direction: column; align-items: center; text-align: center; }
+            .detail-img { width: 100%; height: auto; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Login Screen -->
+    <div id="login-screen">
+        <div class="login-card">
+            <h2 style="color:var(--primary); margin-bottom:10px;">بەخێربێیت</h2>
+            <p>سیستەمی بەڕێوەبردنی نەخۆشخانەکان</p>
+            <form id="loginForm">
+                <input type="text" id="username" class="login-input" placeholder="ناوی بەکارهێنەر" required>
+                <input type="password" id="password" class="login-input" placeholder="تێپەڕەوشە" required>
+                <button type="submit" class="btn btn-primary" style="width:100%; padding:12px;">چوونەژوورەوە</button>
+            </form>
+            <div style="margin-top:15px; font-size:0.8rem; color:#666;">
+                <p>ئەدمین: admin / admin</p>
+                <p>بینەر: viewer / viewer</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- App Container -->
+    <div id="app" class="hidden" style="height:100vh; display:flex; flex-direction:column;">
+        <header>
+            <div class="flex items-center gap-2">
+                <h3 id="page-title" style="color:var(--primary);">نەخۆشخانەکان</h3>
+            </div>
+            <div class="flex items-center gap-2">
+                <span id="user-display" class="user-badge">User</span>
+                <button onclick="logout()" class="btn btn-danger btn-icon">چوونەدەرەوە</button>
+            </div>
+        </header>
+
+        <main id="main-content">
+            <!-- Views will be injected here by JS -->
+        </main>
+    </div>
+
+    <!-- Generic Modal -->
+    <div id="modal-container" class="modal hidden">
+        <!-- Content injected dynamically -->
+    </div>
+
+    <div id="toast">نامە</div>
+
+    <script>
+        // --- State Management ---
+        const state = {
+            currentUser: null, // 'admin' or 'viewer'
+            currentView: 'dashboard', // 'dashboard', 'details'
+            selectedHospitalId: null,
+            hospitals: [
+                {
+                    id: 1715601234567,
+                    name: "نەخۆشخانەی گشتی ھەولێر",
+                    mobiles: ["0750 111 2222", "0770 111 2222"],
+                    image: "https://picsum.photos/seed/hospital1/400/300.jpg",
+                    dutyImage: "https://picsum.photos/seed/schedule1/800/600.jpg",
+                    contacts: [
+                        { id: 1, name: "بەڕێوەبەر", phone: "0750 000 0001", parentId: null },
+                        { id: 2, name: "جێگری بەڕێوەبەر", phone: "0750 000 0002", parentId: 1 },
+                        { id: 3, name: "شانەی نەخۆشەکان", phone: "0750 000 0003", parentId: 1 },
+                        { id: 4, name: "تاقیگە", phone: "0750 000 0004", parentId: 1 },
+                        { id: 5, name: "پزیشکی گشتی", phone: "0750 000 0005", parentId: 3 }
+                    ]
+                }
+            ]
+        };
+
+        // --- Init & Persistence ---
+        function init() {
+            const storedData = localStorage.getItem('hospital_system_data');
+            if (storedData) {
+                state.hospitals = JSON.parse(storedData);
+            }
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem('hospital_system_data', JSON.stringify(state.hospitals));
+            } catch (e) {
+                showToast("شتی خەزنکردن: بیرگە پڕبووە! وێنەکان زۆر گەورەن.");
+            }
+        }
+
+        function getHospital(id) {
+            return state.hospitals.find(h => h.id == id);
+        }
+
+        // --- Auth ---
+        document.getElementById('loginForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const u = document.getElementById('username').value.trim();
+            const p = document.getElementById('password').value.trim();
+
+            if (u === 'admin' && p === 'admin') login('admin');
+            else if (u === 'viewer' && p === 'viewer') login('viewer');
+            else showToast('ناو یان تێپەڕەوشە هەڵەیە');
+        });
+
+        function login(role) {
+            state.currentUser = role;
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('app').classList.remove('hidden');
+            document.getElementById('app').style.display = 'flex';
+            
+            document.getElementById('user-display').textContent = role === 'admin' ? 'بەڕێوەبەر' : 'بینەر';
+            
+            renderDashboard();
+        }
+
+        function logout() {
+            location.reload();
+        }
+
+        // --- Routing & Views ---
+        function renderDashboard() {
+            state.currentView = 'dashboard';
+            state.selectedHospitalId = null;
+            document.getElementById('page-title').textContent = "لیستی نەخۆشخانەکان";
+            
+            const main = document.getElementById('main-content');
+            let html = `
+                <div class="flex justify-between items-center" style="margin-bottom:20px;">
+                    <h2>هەموو نەخۆشخانەکان</h2>
+                    <button class="btn btn-primary admin-only hidden" onclick="openAddHospitalModal()">+ زیادکردنی نەخۆشخانە</button>
+                </div>
+                <div class="hospital-grid">
+            `;
+
+            state.hospitals.forEach(h => {
+                html += `
+                    <div class="hospital-card" onclick="openHospitalDetails(${h.id})">
+                        <img src="${h.image}" class="card-img" alt="${h.name}">
+                        <div class="card-body">
+                            <h3 class="card-title">${h.name}</h3>
+                            <p style="font-size:0.9rem; color:#666;">ژمارە مۆبایل: ${h.mobiles[0] || 'نییە'}</p>
+                        </div>
+                    </div>
+                `;
+            });
+
+            html += `</div>`;
+            main.innerHTML = html;
+            checkAdminVisibility();
+        }
+
+        function openHospitalDetails(id) {
+            state.currentView = 'details';
+            state.selectedHospitalId = id;
+            const h = getHospital(id);
+            
+            document.getElementById('page-title').innerHTML = `
+                <button class="btn btn-secondary btn-icon" onclick="renderDashboard()">گەڕانەوە</button>
+                <span style="margin:0 10px;">|</span>
+                <span>${h.name}</span>
+            `;
+
+            const main = document.getElementById('main-content');
+            
+            // Build HTML for Details
+            main.innerHTML = `
+                <!-- Hospital Info Header -->
+                <div class="detail-header">
+                    <img src="${h.image}" id="disp-h-img" class="detail-img" alt="Hospital">
+                    <div class="detail-info">
+                        <h2>${h.name}</h2>
+                        <p style="margin-top:10px;"><strong>مۆبایل:</strong> ${h.mobiles.join(', ')}</p>
+                        <div class="flex gap-2" style="margin-top:10px;">
+                            ${state.currentUser === 'admin' ? `
+                                <button class="btn btn-primary btn-icon" onclick="openEditHospitalModal(${h.id})">دەستکاری زانیاری</button>
+                            ` : ''}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Duty Schedule -->
+                <div class="detail-section">
+                    <div class="section-header">
+                        <h3>خشتەی نۆرە</h3>
+                        ${state.currentUser === 'admin' ? `
+                            <button class="btn btn-primary btn-icon" onclick="openDutyImageModal(${h.id})">گۆڕینی وێنەی خشتە</button>
+                        ` : ''}
+                    </div>
+                    <div class="schedule-img-container">
+                        ${h.dutyImage ? `<img src="${h.dutyImage}" id="disp-d-img">` : '<p style="text-align:center; padding:20px;">هیچ وێنەیەک نییە</p>'}
+                    </div>
+                </div>
+
+                <!-- Contact Tree -->
+                <div class="detail-section">
+                    <div class="section-header">
+                        <h3>درەختی پەیوەندی</h3>
+                        ${state.currentUser === 'admin' ? `
+                            <button class="btn btn-primary btn-icon" onclick="openContactModal()">+ زیادکردنی یەکە</button>
+                        ` : ''}
+                    </div>
+                    <div class="tree" id="tree-root">
+                        ${renderTreeHTML(h.contacts)}
+                    </div>
+                </div>
+            `;
+            checkAdminVisibility();
+        }
+
+        // --- Tree Rendering Logic ---
+        function renderTreeHTML(contacts) {
+            if(!contacts || contacts.length === 0) return '<p>هیچ پەیوەندییەک تۆمار نەکراوە</p>';
+            
+            const roots = contacts.filter(c => !c.parentId);
+            if(roots.length === 0) return '<p>تکایە سەرەتا یەکەیەکی سەرەکی زیاد بکە (بەڕێوەبەر)</p>';
+
+            let html = '<ul>';
+            roots.forEach(root => {
+                html += buildNode(root, contacts);
+            });
+            html += '</ul>';
+            return html;
+        }
+
+        function buildNode(contact, allContacts) {
+            const children = allContacts.filter(c => c.parentId == contact.id);
+            let html = `<li>
+                <div class="tree-node">
+                    <strong>${contact.name}</strong>
+                    <span>${contact.phone}</span>
+                    ${state.currentUser === 'admin' ? `
+                        <div class="node-actions">
+                            <button class="btn btn-danger btn-icon" onclick="deleteContact(${contact.id})">x</button>
+                        </div>
+                    ` : ''}
+                </div>`;
+            
+            if (children.length > 0) {
+                html += '<ul>';
+                children.forEach(child => {
+                    html += buildNode(child, allContacts);
+                });
+                html += '</ul>';
+            }
+            html += '</li>';
+            return html;
+        }
+
+        // --- Admin Modals ---
+
+        function checkAdminVisibility() {
+            const elements = document.querySelectorAll('.admin-only');
+            elements.forEach(el => {
+                el.classList.toggle('hidden', state.currentUser !== 'admin');
+            });
+        }
+
+        function closeModal() {
+            document.getElementById('modal-container').classList.add('hidden');
+        }
+
+        function openAddHospitalModal() {
+            const html = `
+                <div class="modal-content">
+                    <h3>زیادکردنی نەخۆشخانەی نوێ</h3>
+                    <form onsubmit="handleAddHospital(event)">
+                        <div class="form-group">
+                            <label>ناو</label>
+                            <input type="text" name="name" required>
+                        </div>
+                        <div class="form-group">
+                            <label>ژمارە مۆبایل (جیاکردنەوە بە فاریزە)</label>
+                            <input type="text" name="mobiles" placeholder="0750..., 0770..." required>
+                        </div>
+                        <div class="form-group">
+                            <label>وێنەی نەخۆشخانە</label>
+                            <input type="file" accept="image/*" onchange="previewImage(this, 'preview-h')">
+                            <img id="preview-h" style="width:100px; height:100px; margin-top:5px; object-fit:cover; display:none;">
+                            <input type="hidden" name="imgData">
+                        </div>
+                        <div class="flex gap-2">
+                            <button type="button" class="btn btn-secondary" onclick="closeModal()">پاشگەزبوونەوە</button>
+                            <button type="submit" class="btn btn-primary">خەزنکردن</button>
+                        </div>
+                    </form>
+                </div>
+            `;
+            showModal(html);
+        }
+
+        function handleAddHospital(e) {
+            e.preventDefault();
+            const form = e.target;
+            const mobiles = form.mobiles.value.split(',').map(s => s.trim());
+            
+            const newHospital = {
+                id: Date.now(),
+                name: form.name.value,
+                mobiles: mobiles,
+                image: form.imgData.value || "https://picsum.photos/200", // Default placeholder
+                dutyImage: null,
+                contacts: []
+            };
+
+            state.hospitals.push(newHospital);
+            saveData();
+            closeModal();
+            renderDashboard();
+            showToast('نەخۆشخانە زیادکرا');
+        }
+
+        function openEditHospitalModal(id) {
+            const h = getHospital(id);
+            const html = `
+                <div class="modal-content">
+                    <h3>دەستکاریکردنی نەخۆشخانە</h3>
+                    <form onsubmit="handleEditHospital(event, ${id})">
+                        <div class="form-group">
+                            <label>ناو</label>
+                            <input type="text" name="name" value="${h.name}" required>
+                        </div>
+                        <div class="form-group">
+                            <label>ژمارە مۆبایل</label>
+                            <input type="text" name="mobiles" value="${h.mobiles.join(', ')}" required>
+                        </div>
+                        <div class="form-group">
+                            <label>وێنە</label>
+                            <input type="file" accept="image/*" onchange="previewImage(this, 'preview-edit-h')">
+                            <img id="preview-edit-h" src="${h.image}" style="width:100px; height:100px; margin-top:5px; object-fit:cover;">
+                            <input type="hidden" name="imgData" value="${h.image}">
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="width:100%">خەزنکردن</button>
+                    </form>
+                </div>
+            `;
+            showModal(html);
+        }
+
+        function handleEditHospital(e, id) {
+            e.preventDefault();
+            const form = e.target;
+            const h = getHospital(id);
+            
+            h.name = form.name.value;
+            h.mobiles = form.mobiles.value.split(',').map(s => s.trim());
+            if(form.imgData.value) h.image = form.imgData.value;
+
+            saveData();
+            closeModal();
+            openHospitalDetails(id); // Re-render
+            showToast('زانیاری نوێکرایەوە');
+        }
+
+        // --- Duty Schedule Image ---
+        function openDutyImageModal(id) {
+            const h = getHospital(id);
+            const html = `
+                <div class="modal-content">
+                    <h3>بارکردنی وێنەی خشتەی نۆرە</h3>
+                    <form onsubmit="handleDutyImage(event, ${id})">
+                        <div class="form-group">
+                            <label>هەڵبژاردنی وێنە</label>
+                            <input type="file" accept="image/*" required onchange="previewImage(this, 'preview-duty')">
+                            <img id="preview-duty" src="${h.dutyImage || ''}" style="width:100%; max-height:200px; margin-top:10px; object-fit:contain; display:${h.dutyImage ? 'block' : 'none'}">
+                            <input type="hidden" name="imgData">
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="width:100%">خەزنکردن</button>
+                    </form>
+                </div>
+            `;
+            showModal(html);
+        }
+
+        function handleDutyImage(e, id) {
+            e.preventDefault();
+            const form = e.target;
+            const h = getHospital(id);
+            
+            if(form.imgData.value) {
+                h.dutyImage = form.imgData.value;
+                saveData();
+                closeModal();
+                openHospitalDetails(id);
+                showToast('وێنەی خشتە گۆڕدرا');
+            }
+        }
+
+        // --- Contact Tree Management ---
+        function openContactModal() {
+            const h = getHospital(state.selectedHospitalId);
+            
+            // Build Select Options for Parent
+            let parentOptions = '<option value="">-- بە سەرەوە -- (یەکەی سەرەکی)</option>';
+            h.contacts.forEach(c => {
+                parentOptions += `<option value="${c.id}">${c.name}</option>`;
+            });
+
+            const html = `
+                <div class="modal-content">
+                    <h3>زیادکردنی یەکەی پەیوەندی</h3>
+                    <form onsubmit="handleAddContact(event)">
+                        <div class="form-group">
+                            <label>ناوی یەکە/بەش</label>
+                            <input type="text" name="name" required>
+                        </div>
+                        <div class="form-group">
+                            <label>ژمارەی تەلەفۆن</label>
+                            <input type="text" name="phone" required>
+                        </div>
+                        <div class="form-group">
+                            <label>سەرپەرشتیار</label>
+                            <select name="parentId">${parentOptions}</select>
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="width:100%">زیادکردن</button>
+                    </form>
+                </div>
+            `;
+            showModal(html);
+        }
+
+        function handleAddContact(e) {
+            e.preventDefault();
+            const form = e.target;
+            const h = getHospital(state.selectedHospitalId);
+            
+            h.contacts.push({
+                id: Date.now(),
+                name: form.name.value,
+                phone: form.phone.value,
+                parentId: form.parentId.value || null
+            });
+
+            saveData();
+            closeModal();
+            openHospitalDetails(state.selectedHospitalId);
+            showToast('یەکە زیادکرا');
+        }
+
+        function deleteContact(contactId) {
+            if(!confirm('ئەم یەکەیە بسڕیتەوە؟ (منداڵەکانیش دەسڕێنەوە)')) return;
+            
+            const h = getHospital(state.selectedHospitalId);
+            
+            // Recursive delete logic
+            const idsToDelete = [contactId];
+            const findChildren = (pid) => {
+                h.contacts.filter(c => c.parentId == pid).forEach(child => {
+                    idsToDelete.push(child.id);
+                    findChildren(child.id);
+                });
+            };
+            findChildren(contactId);
+
+            h.contacts = h.contacts.filter(c => !idsToDelete.includes(c.id));
+            saveData();
+            openHospitalDetails(state.selectedHospitalId);
+            showToast('یەکە سڕایەوە');
+        }
+
+        // --- Image Helper ---
+        function previewImage(input, imgId) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = document.getElementById(imgId);
+                    img.src = e.target.result;
+                    img.style.display = 'block';
+                    // Save Base64 to hidden input
+                    input.form.querySelector('input[type="hidden"]').value = e.target.result;
+                }
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        function showModal(content) {
+            const container = document.getElementById('modal-container');
+            container.innerHTML = content;
+            container.classList.remove('hidden');
+        }
+
+        function showToast(msg) {
+            const x = document.getElementById("toast");
+            x.textContent = msg;
+            x.className = "show";
+            setTimeout(function(){ x.className = x.className.replace("show", ""); }, 3000);
+        }
+
+        // --- Start ---
+        init();
+    </script>
+</body>
+</html>
